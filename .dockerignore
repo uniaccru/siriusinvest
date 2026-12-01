@@ -1,4 +1,12 @@
-target/
+﻿venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
 .env
-*.iml
-.idea/
+.git/
+offline_features.csv
+benchmark.py
+benchmark_concurrent.py
+docker-compose.yml
+README.md

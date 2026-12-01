@@ -27,3 +27,10 @@ docker-compose.override.yml
 bank_schema.sql
 antifraud/data/
 antifraud/models/
+.env
+*.dump
+*.cbm
+venv/
+__pycache__/
+*.pyc
+offline_features.csv

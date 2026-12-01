@@ -1,14 +1,23 @@
-FROM maven:3.9-eclipse-temurin-21 AS build
-WORKDIR /build
-COPY pom.xml .
-RUN mvn -q -B dependency:go-offline
-COPY src src
-RUN mvn -q -B -DskipTests package
+﻿FROM python:3.11-slim
 
-FROM eclipse-temurin:21-jre
-RUN useradd --system --uid 1001 --no-create-home app
-USER app
 WORKDIR /app
-COPY --from=build /build/target/bank-transfer.jar app.jar
-EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
+
+# Устанавливаем системные зависимости
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Копируем requirements
+COPY requirements.txt .
+
+# Устанавливаем Python-зависимости
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Копируем код и модель
+COPY antifraud/ ./antifraud/
+
+# Открываем порт
+EXPOSE 8000
+
+# Запускаем сервер (без --reload для продакшена)
+CMD ["uvicorn", "antifraud.app:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,7 @@
+amount
+is_new_payee
+amount_zscore
+tx_count_1h
+tx_sum_24h
+to_account_popularity
+cust_avg_amount
