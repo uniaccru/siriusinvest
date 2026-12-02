@@ -83,12 +83,13 @@ app:
     velocity-window: 10m
     velocity-challenge-count: 5
     velocity-deny-count: 15
-    ml-challenge-score: 0.60
-    ml-deny-score: 0.90
+    ml-challenge-score: ${APP_RISK_ML_CHALLENGE_SCORE:0.60}
+    ml-deny-score: ${APP_RISK_ML_DENY_SCORE:0.90}
   antifraud:
     mode: ${APP_ANTIFRAUD_MODE:stub}   # stub | http
     url: ${APP_ANTIFRAUD_URL:http://antifraud:8000}
-    timeout: 100ms
+    timeout: ${APP_ANTIFRAUD_TIMEOUT:100ms}
+    observe-only: ${APP_ANTIFRAUD_OBSERVE_ONLY:false}
   rate-limit:
     capacity: ${RATE_LIMIT_CAPACITY:100}
     refill-per-second: ${RATE_LIMIT_REFILL:50}

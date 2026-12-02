@@ -22,12 +22,14 @@ public class RiskEngine {
     private final AntifraudClient antifraud;
     private final ActivityProvider activity;
     private final AppProperties.Risk cfg;
+    private final boolean observeOnly;
 
     public RiskEngine(List<RiskRule> rules, AntifraudClient antifraud, ActivityProvider activity, AppProperties props) {
         this.rules = rules;
         this.antifraud = antifraud;
         this.activity = activity;
         this.cfg = props.risk();
+        this.observeOnly = props.antifraud() != null && props.antifraud().observeOnly();
     }
 
     public RiskResult evaluate(RiskRequest req) {
@@ -46,9 +48,19 @@ public class RiskEngine {
         String modelVersion = null;
         try {
             AntifraudResponse resp = antifraud.score(buildFeatures(req));
+            if (resp == null || !Double.isFinite(resp.score()) || resp.score() < 0 || resp.score() > 1
+                    || resp.modelVersion() == null || resp.modelVersion().isBlank()) {
+                throw new IllegalStateException("Invalid antifraud response");
+            }
             score = resp.score();
             modelVersion = resp.modelVersion();
-            if (score >= cfg.mlDenyScore()) {
+            log.info("ML_SCORING transferId={} score={} modelVersion={} observeOnly={}",
+                    req.transferId(), score, modelVersion, observeOnly);
+            if (observeOnly) {
+                if (score >= cfg.mlChallengeScore()) {
+                    reasons.add("ML_OBSERVE_SUSPICIOUS");
+                }
+            } else if (score >= cfg.mlDenyScore()) {
                 decision = Decision.worst(decision, Decision.DENY);
                 reasons.add("ML_SCORE_HIGH");
             } else if (score >= cfg.mlChallengeScore()) {
@@ -68,10 +80,11 @@ public class RiskEngine {
     }
 
     private AntifraudRequest buildFeatures(RiskRequest req) {
-        long count = activity.recentOutgoingCount(
-                req.fromAccountId(), req.at().minus(cfg.velocityWindow()), req.transferId());
-        boolean newPayee = !activity.isKnownPayee(req.initiatorId(), req.toAccountId());
-        int hour = req.at().atZone(ZoneOffset.UTC).getHour();
-        return new AntifraudRequest(req.transferId(), req.amount(), req.currency(), hour, count, newPayee);
+        if (!"RUB".equals(req.currency())) {
+            throw new IllegalArgumentException("Recipient model only supports RUB");
+        }
+        boolean known = activity.hasPreviousSuccess(req.fromAccountId(), req.toAccountId(), req.at());
+        var utc = req.at().atZone(ZoneOffset.UTC);
+        return new AntifraudRequest(req.amount(), utc.getHour(), utc.getDayOfWeek().getValue() - 1, known ? 1 : 0);
     }
 }

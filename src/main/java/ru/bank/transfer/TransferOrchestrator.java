@@ -103,7 +103,7 @@ public class TransferOrchestrator {
 
     private Transfer process(Transfer t) {
         RiskResult risk = riskEngine.evaluate(new RiskRequest(t.getId(), t.getInitiatorId(), t.getFromAccountId(),
-                t.getToAccountId(), t.getAmount(), t.getCurrency(), Instant.now(clock)));
+                t.getToAccountId(), t.getAmount(), t.getCurrency(), t.getCreatedAt()));
         switch (risk.decision()) {
             case DENY:
                 return registry.reject(t.getId(), risk);

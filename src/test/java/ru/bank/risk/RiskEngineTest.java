@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -69,5 +70,41 @@ class RiskEngineTest {
         RiskResult medium = engine(down).evaluate(request("60000"));
         assertEquals(Decision.CHALLENGE, medium.decision());
         assertTrue(medium.reasons().contains("ML_UNAVAILABLE_HIGH_AMOUNT"));
+    }
+
+    @Test
+    void v2FeaturesUseUtcAndCompletedHistoryOfExactPair() {
+        RiskRequest req = new RiskRequest(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), new BigDecimal("5000"), "RUB", Instant.parse("2026-11-30T14:00:00Z"));
+        when(activity.hasPreviousSuccess(req.fromAccountId(), req.toAccountId(), req.at())).thenReturn(true);
+        engine(features -> {
+            assertEquals(new BigDecimal("5000"), features.amountNumeric());
+            assertEquals(14, features.hour());
+            assertEquals(0, features.dayOfWeek());
+            assertEquals(1, features.hasPreviousSuccess());
+            return new AntifraudResponse(0.03, "catboost-recipient-v1");
+        }).evaluate(req);
+    }
+
+    @Test
+    void observationKeepsRulesAndRecordsSuspiciousScore() {
+        AppProperties observed = new AppProperties(null, null, props.risk(),
+                new AppProperties.Antifraud("http", "http://localhost", Duration.ofMillis(100), true),
+                null, null);
+        RiskEngine engine = new RiskEngine(List.of(new AmountRule(observed)),
+                req -> new AntifraudResponse(0.95, "catboost-recipient-v1"), activity, observed);
+        RiskResult result = engine.evaluate(request("1000"));
+        assertEquals(Decision.ALLOW, result.decision());
+        assertEquals(0.95, result.mlScore());
+        assertTrue(result.reasons().contains("ML_OBSERVE_SUSPICIOUS"));
+    }
+
+    @Test
+    void invalidScoreUsesFallback() {
+        RiskResult result = engine(req -> new AntifraudResponse(Double.NaN, "t-1"))
+                .evaluate(request("60000"));
+        assertEquals(Decision.CHALLENGE, result.decision());
+        assertTrue(result.reasons().contains("ML_UNAVAILABLE"));
+        assertNull(result.mlScore());
     }
 }

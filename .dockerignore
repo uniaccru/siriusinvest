@@ -2,3 +2,9 @@ target/
 .env
 *.iml
 .idea/
+**/.venv/
+**/__pycache__/
+antifraud/models/
+*.dump
+**/*.dump
+**/.env

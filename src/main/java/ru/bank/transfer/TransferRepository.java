@@ -29,4 +29,7 @@ public interface TransferRepository extends JpaRepository<Transfer, UUID> {
                      @Param("excludedStatuses") Collection<TransferStatus> excludedStatuses);
 
     boolean existsByInitiatorIdAndToAccountIdAndStatus(UUID initiatorId, UUID toAccountId, TransferStatus status);
+
+    boolean existsByFromAccountIdAndToAccountIdAndStatusAndCompletedAtBefore(
+            UUID fromAccountId, UUID toAccountId, TransferStatus status, Instant createdAt);
 }
