@@ -1,0 +1,14 @@
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /app
+
+COPY antifraud/requirements-online.txt ./
+RUN pip install --no-cache-dir -r requirements-online.txt
+
+COPY antifraud/online/*.py ./online/
+COPY antifraud/generators/fraud_generator.py antifraud/generators/normal_generator.py antifraud/generators/profiles.py ./generators/
+
+USER 1000:1000
+ENTRYPOINT ["python", "-m"]
+CMD ["online.main", "--help"]

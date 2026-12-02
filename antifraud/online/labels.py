@@ -1,68 +1,45 @@
+import asyncio
 import csv
 from pathlib import Path
-from datetime import datetime, timezone
 
-from .scenarios import Transaction
+FIELDS = (
+    "run_id", "sequence", "transfer_id", "idempotency_key", "is_fraud", "scenario",
+    "event_group", "amount", "planned_amount", "currency", "status", "scheduled_at", "sent_at",
+    "response_at", "latency_ms", "queue_ms", "operation_ms", "http_status_code", "error_type",
+    "reconciliation_status", "attempts",
+)
 
 
 class LabelStore:
+    """One bounded writer. A scheduled sequence has exactly one terminal owner."""
 
-    def __init__(
-        self,
-        path: Path = Path("data/online/labels.csv")
-    ):
-        self.path = path
+    def __init__(self, directory: Path, queue_size=512):
+        self.path = directory / "labels.csv"
+        self.queue = asyncio.Queue(queue_size)
+        self.written = 0
 
-        # Создаём папку для результатов
-        self.path.parent.mkdir(
-            parents=True,
-            exist_ok=True
-        )
+    async def save(self, row):
+        await self.queue.put(row)
 
-        self.fields = [
-            "transfer_id",
-            "idempotency_key",
-            "is_fraud",
-            "scenario",
-            "amount",
-            "status",
-            "recorded_at"
-        ]
+    async def close(self):
+        await self.queue.put(None)
 
-    def save(
-        self,
-        tx: Transaction,
-        result: dict
-    ):
-        # Проверяем наличие заголовка
-        write_header = (
-            not self.path.exists()
-            or self.path.stat().st_size == 0
-        )
-
-        with self.path.open(
-            "a",
-            encoding="utf-8",
-            newline=""
-        ) as file:
-
-            writer = csv.DictWriter(
-                file,
-                fieldnames=self.fields
-            )
-
-            if write_header:
-                writer.writeheader()
-
-            # Сохраняем истинную метку
-            writer.writerow({
-                "transfer_id": result["id"],
-                "idempotency_key": tx.idempotency_key,
-                "is_fraud": int(tx.is_fraud),
-                "scenario": tx.scenario,
-                "amount": tx.amount,
-                "status": result["status"],
-                "recorded_at": datetime.now(
-                    timezone.utc
-                ).isoformat()
-            })
+    async def run(self):
+        with self.path.open("x", encoding="utf-8", newline="", buffering=128 * 1024) as output:
+            writer = csv.DictWriter(output, fieldnames=FIELDS)
+            writer.writeheader()
+            while True:
+                batch = []
+                first = await self.queue.get()
+                if first is None:
+                    break
+                batch.append(first)
+                while len(batch) < 128 and not self.queue.empty():
+                    row = self.queue.get_nowait()
+                    if row is None:
+                        await asyncio.to_thread(writer.writerows, batch)
+                        self.written += len(batch)
+                        return
+                    batch.append(row)
+                await asyncio.to_thread(writer.writerows, batch)
+                self.written += len(batch)

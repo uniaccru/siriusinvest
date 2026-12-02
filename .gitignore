@@ -27,3 +27,7 @@ docker-compose.override.yml
 bank_schema.sql
 antifraud/data/
 antifraud/models/
+
+# Local online generator files
+data/online/
+*credentials*.tsv

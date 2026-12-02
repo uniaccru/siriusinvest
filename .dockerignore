@@ -2,3 +2,12 @@ target/
 .env
 *.iml
 .idea/
+
+# Synthetic data, local credentials, and generator output
+**/.env.*
+**/*credentials*.tsv
+**/.venv
+**/.python
+**/__pycache__
+data/online/
+antifraud/data/

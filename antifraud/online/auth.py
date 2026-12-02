@@ -1,10 +1,10 @@
 import csv
-from pathlib import Path
-from dataclasses import dataclass, field
 import hashlib
 import hmac
-import time
 import secrets
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -14,12 +14,13 @@ class ClientCredentials:
     hmac_secret: str = field(repr=False)
 
 
-def load_credentials(path: Path) -> list[ClientCredentials]:
+def load_credentials(path: Path, *, limit: int = 5000) -> list[ClientCredentials]:
     # Проверяем существование файла
     if not path.is_file():
         raise FileNotFoundError("Credentials file not found")
 
     clients = []
+    usernames = set()
 
     # Читаем TSV-файл
     with path.open("r", encoding="utf-8", newline="") as file:
@@ -38,7 +39,13 @@ def load_credentials(path: Path) -> list[ClientCredentials]:
                 hmac_secret=row["hmac_secret"]
             )
 
+            if (not all((client.username, client.password, client.hmac_secret))
+                    or client.username in usernames):
+                raise ValueError("empty or duplicate synthetic credentials")
+            usernames.add(client.username)
             clients.append(client)
+            if len(clients) > limit:
+                raise ValueError("too many rows in synthetic credentials")
 
     return clients
 
@@ -59,13 +66,7 @@ def sign_request(
     body_hash = hashlib.sha256(body).hexdigest()
 
     # Формируем строку для подписания
-    canonical = "\n".join([
-        timestamp,
-        nonce,
-        method.upper(),
-        path,
-        body_hash
-    ])
+    canonical = f"{timestamp}\n{nonce}\n{method.upper()}\n{path}\n{body_hash}"
 
     # Создаём HMAC-SHA256 подпись
     signature = hmac.new(
