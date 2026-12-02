@@ -1,0 +1,164 @@
+# Один файл для обоих ЦОД; различия задаются .env (см. .env.dc1.example / .env.dc2.example).
+#   ЦОД1: docker compose --env-file .env.dc1 -p dc1 up -d --build
+#   ЦОД2: docker compose --env-file .env.dc2 -p dc2 up -d --build
+# В каждом ЦОД: 2 экземпляра приложения, 2 nginx, автоперезапуск зависших контейнеров (autoheal).
+
+x-app: &app
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  image: bank-transfer:local
+  restart: unless-stopped
+  labels:
+    autoheal: "true"   # autoheal перезапустит контейнер, если healthcheck стал unhealthy (зависшее приложение)
+  environment:
+    SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+    DB_HOSTS: ${DB_HOSTS}
+    DB_OWNER_PASSWORD: ${BANK_OWNER_PASSWORD}
+    DB_APP_PASSWORD: ${BANK_APP_PASSWORD}
+    APP_SECURITY_JWT_SECRET: ${APP_SECURITY_JWT_SECRET}
+    APP_SECURITY_ENCRYPTION_KEY: ${APP_SECURITY_ENCRYPTION_KEY}
+    APP_SECURITY_OTP_PEPPER: ${APP_SECURITY_OTP_PEPPER}
+    APP_ANTIFRAUD_MODE: ${APP_ANTIFRAUD_MODE:-stub}
+    APP_ANTIFRAUD_URL: ${APP_ANTIFRAUD_URL:-http://antifraud:8000}
+    RATE_LIMIT_CAPACITY: ${RATE_LIMIT_CAPACITY:-100}
+    RATE_LIMIT_REFILL: ${RATE_LIMIT_REFILL:-50}
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+    interval: 10s
+    timeout: 3s
+    retries: 6
+    start_period: 60s
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.16
+    restart: unless-stopped
+    command:
+      - etcd
+      - --name=${ETCD_NAME}
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://${HOST_IP}:${ETCD_CLIENT_PORT:-2379}
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://${HOST_IP}:${ETCD_PEER_PORT:-2380}
+      - --initial-cluster=${ETCD_INITIAL_CLUSTER}
+      - --initial-cluster-state=new
+      - --initial-cluster-token=bank-etcd
+    ports:
+      - "${ETCD_CLIENT_PORT:-2379}:2379"
+      - "${ETCD_PEER_PORT:-2380}:2380"
+    volumes:
+      - etcd-data:/etcd-data
+
+  pg:
+    build: ../patroni
+    image: bank-patroni:local
+    container_name: ${PATRONI_NAME}
+    hostname: ${PATRONI_NAME}
+    restart: unless-stopped
+    shm_size: 256mb
+    environment:
+      PATRONI_SCOPE: ${PATRONI_SCOPE:-bank-cluster}
+      PATRONI_NAME: ${PATRONI_NAME}
+      HOST_IP: ${HOST_IP}
+      PG_PORT: ${PG_PORT:-5432}
+      PATRONI_API_PORT: ${PATRONI_API_PORT:-8008}
+      ETCD_HOSTS: ${ETCD_HOSTS}
+      DB_ALLOWED_CIDR: ${DB_ALLOWED_CIDR:-0.0.0.0/0}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+      PATRONI_API_PASSWORD: ${PATRONI_API_PASSWORD}
+      BANK_OWNER_PASSWORD: ${BANK_OWNER_PASSWORD}
+      BANK_APP_PASSWORD: ${BANK_APP_PASSWORD}
+      BANK_REPORT_PASSWORD: ${BANK_REPORT_PASSWORD}
+      BANK_BACKUP_PASSWORD: ${BANK_BACKUP_PASSWORD}
+      MONITOR_PASSWORD: ${MONITOR_PASSWORD}
+    ports:
+      - "${PG_PORT:-5432}:5432"
+      - "${PATRONI_API_PORT:-8008}:8008"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    depends_on:
+      - etcd
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.15.0
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgresql://bank_monitor:${MONITOR_PASSWORD}@pg:5432/postgres?sslmode=disable
+    ports:
+      - "${EXPORTER_PORT:-9187}:9187"
+    depends_on:
+      - pg
+
+  app1:
+    <<: *app
+    ports:
+      - "${APP1_PORT:-8081}:8080"
+
+  # второй экземпляр приложения (в каждом ЦОД)
+  app2:
+    <<: *app
+    ports:
+      - "${APP2_PORT:-8082}:8080"
+    depends_on:
+      app1:
+        condition: service_healthy   # чтобы dev-сидер не гонялся сам с собой
+
+  nginx: &nginx
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    environment:
+      PEER_UPSTREAM: ${PEER_UPSTREAM:-127.0.0.1:1}
+    ports:
+      - "${NGINX_PORT:-80}:80"
+    volumes:
+      - ./nginx/${NGINX_CONF}:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      - app1
+      - app2
+
+  # вторая нода входа (пара nginx из схемы): WAF балансирует между двумя портами
+  nginx2:
+    <<: *nginx
+    ports:
+      - "${NGINX2_PORT:-81}:80"
+
+  # перезапускает контейнеры с меткой autoheal=true, когда они unhealthy
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: 10
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  promtail:
+    image: grafana/promtail:3.3.2
+    restart: unless-stopped
+    command: ["-config.file=/etc/promtail/promtail.yml", "-config.expand-env=true"]
+    environment:
+      LOKI_URL: ${LOKI_URL}
+      DC_NAME: ${DC_NAME}
+    volumes:
+      - ./promtail/promtail.yml:/etc/promtail/promtail.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-positions:/positions
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    restart: unless-stopped
+    ports:
+      - "${CADVISOR_PORT:-8088}:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+
+volumes:
+  etcd-data:
+  pgdata:
+  promtail-positions:

@@ -1,0 +1,15 @@
+# Контур резервного копирования. Запускать на отдельном хосте (например, на сервере мониторинга),
+# чтобы бэкапы не зависели от отказа ЦОД. Копии: ./backups (3-2-1: дополнительно скопируй каталог на внешний носитель).
+services:
+  backup:
+    build: .
+    restart: unless-stopped
+    environment:
+      BACKUP_PG_HOSTS: ${BACKUP_PG_HOSTS}
+      BACKUP_PG_PORTS: ${BACKUP_PG_PORTS:-5432,5432}
+      BANK_BACKUP_PASSWORD: ${BANK_BACKUP_PASSWORD}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE}
+      BACKUP_INTERVAL_SEC: ${BACKUP_INTERVAL_SEC:-3600}
+      BACKUP_KEEP: ${BACKUP_KEEP:-48}
+    volumes:
+      - ./backups:/backups

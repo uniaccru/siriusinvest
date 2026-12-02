@@ -1,0 +1,29 @@
+# ЦОД1 (основной вход): свои экземпляры приложения, ЦОД2 как резерв (backup) на случай полного отказа локальных.
+upstream bank_app {
+    server app1:8080 max_fails=2 fail_timeout=10s;
+    server app2:8080 max_fails=2 fail_timeout=10s;
+    server ${PEER_UPSTREAM} backup;
+}
+
+server {
+    listen 80;
+    server_tokens off;
+    client_max_body_size 16k;
+
+    # служебные эндпоинты наружу не отдаём
+    location /actuator/ { return 404; }
+
+    location = /healthz { access_log off; return 200 "ok\n"; }
+
+    location /api/ {
+        proxy_pass http://bank_app;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 15s;
+        # POST не повторяется на другом сервере автоматически (non_idempotent не включён): безопасно для денег
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+    }
+}

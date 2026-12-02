@@ -5,12 +5,16 @@ spring:
     virtual:
       enabled: true
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:bank}
+    # Список узлов кластера: драйвер сам находит текущий primary (после failover переподключается)
+    url: jdbc:postgresql://${DB_HOSTS:localhost:5432}/${DB_NAME:bank}?targetServerType=primary&connectTimeout=3&loginTimeout=3&socketTimeout=15
     username: ${DB_APP_USER:bank_app}
     password: ${DB_APP_PASSWORD}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:30}
       connection-timeout: 3000
+      # после failover старые соединения умирают: ограничиваем время жизни и проверяем живость
+      max-lifetime: 300000
+      keepalive-time: 60000
       # защита от зависших блокировок и долгих запросов на уровне сессии
       connection-init-sql: "SET lock_timeout = '3s'; SET statement_timeout = '10s'"
   jpa:
@@ -33,16 +37,29 @@ spring:
 
 server:
   shutdown: graceful
+  # реальный IP клиента из X-Forwarded-For от nginx (нужен rate limit); доверие только внутренним сетям
+  forward-headers-strategy: native
   error:
     include-message: never
     include-stacktrace: never
     include-binding-errors: never
 
+logging:
+  structured:
+    format:
+      console: logstash
+
 management:
+  metrics:
+    tags:
+      application: bank-transfer
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
   endpoint:
     health:
       probes:
@@ -69,12 +86,12 @@ app:
     ml-challenge-score: 0.60
     ml-deny-score: 0.90
   antifraud:
-    mode: stub            # stub | http
-    url: http://antifraud:8000
+    mode: ${APP_ANTIFRAUD_MODE:stub}   # stub | http
+    url: ${APP_ANTIFRAUD_URL:http://antifraud:8000}
     timeout: 100ms
   rate-limit:
-    capacity: 100
-    refill-per-second: 50
+    capacity: ${RATE_LIMIT_CAPACITY:100}
+    refill-per-second: ${RATE_LIMIT_REFILL:50}
     login-capacity: 10
     login-refill-per-minute: 10
   audit:
