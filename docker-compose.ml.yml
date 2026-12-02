@@ -1,47 +1,16 @@
-﻿version: '3.8'
-
-services:
-  bank-ml-db:
-    image: postgres:16
-    environment:
-      POSTGRES_PASSWORD: ml_local_2026
-      POSTGRES_DB: bank_history_synthetic
+﻿services:
+  antifraud-api-v2:
+    build: 
+      context: .
+      dockerfile: antifraud/Dockerfile
     ports:
-      - "127.0.0.1:5434:5432"
+      - "8001:8001"
     volumes:
-      - bank_ml_data:/var/lib/postgresql/data
+      # Монтируем локальную папку с моделью в контейнер (только для чтения :ro)
+      - ./antifraud/models:/app/models:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
+      # Используем встроенный Python вместо curl
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/ready')"]
+      interval: 10s
       timeout: 5s
-      retries: 5
-
-  antifraud-redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  antifraud-api:
-    build: .
-    ports:
-      - "8000:8000"
-    environment:
-      - POSTGRES_HOST=bank-ml-db
-      - POSTGRES_PORT=5432
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=ml_local_2026
-      - POSTGRES_DB=bank_history_synthetic
-      - REDIS_HOST=antifraud-redis
-    depends_on:
-      bank-ml-db:
-        condition: service_healthy
-      antifraud-redis:
-        condition: service_healthy
-
-volumes:
-  bank_ml_data:
+      retries: 3

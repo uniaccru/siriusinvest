@@ -1,6 +1,6 @@
-numpy>=1.26,<3
-pandas>=2.2,<4
-psycopg[binary]>=3.2,<4
-python-dotenv>=1,<2
-pyarrow>=17,<24
-pytest>=8,<10
+﻿fastapi==0.115.0
+uvicorn[standard]==0.32.0
+pydantic==2.9.2
+catboost==1.2.10
+pandas==2.2.3
+prometheus-client==0.21.0
