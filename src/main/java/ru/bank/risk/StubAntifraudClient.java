@@ -10,7 +10,7 @@ public class StubAntifraudClient implements AntifraudClient {
 
     @Override
     public AntifraudResponse score(AntifraudRequest request) {
-        double score = Math.min(0.99, request.amount().doubleValue() / 2_000_000.0);
+        double score = Math.min(0.99, request.amountNumeric().doubleValue() / 2_000_000.0);
         return new AntifraudResponse(score, "stub-0");
     }
 }

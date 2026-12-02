@@ -14,4 +14,7 @@ public interface ActivityProvider {
 
     /** Был ли у инициатора успешный перевод на этот счёт раньше. */
     boolean isKnownPayee(UUID initiatorId, UUID toAccountId);
+
+    /** A completed transfer between this pair, strictly before the current creation time. */
+    boolean hasPreviousSuccess(UUID fromAccountId, UUID toAccountId, Instant createdAt);
 }

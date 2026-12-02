@@ -1,0 +1,6 @@
+models/*
+!models/catboost_recipient.cbm
+!models/catboost_recipient_info.json
+.venv/
+__pycache__/
+.pytest_cache/

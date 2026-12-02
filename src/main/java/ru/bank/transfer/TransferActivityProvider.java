@@ -28,4 +28,11 @@ public class TransferActivityProvider implements ActivityProvider {
     public boolean isKnownPayee(UUID initiatorId, UUID toAccountId) {
         return transfers.existsByInitiatorIdAndToAccountIdAndStatus(initiatorId, toAccountId, TransferStatus.COMPLETED);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasPreviousSuccess(UUID fromAccountId, UUID toAccountId, Instant createdAt) {
+        return transfers.existsByFromAccountIdAndToAccountIdAndStatusAndCompletedAtBefore(
+                fromAccountId, toAccountId, TransferStatus.COMPLETED, createdAt);
+    }
 }
