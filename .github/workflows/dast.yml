@@ -2,7 +2,7 @@ name: DAST
 
 on:
   schedule:
-    - cron: "0 2 * * *" 
+    - cron: "0 2 * * *"
   push:
     branches: [main]
   workflow_dispatch:
