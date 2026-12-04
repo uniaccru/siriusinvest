@@ -1,7 +1,7 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /build
 COPY pom.xml .
-RUN mvn -q -B dependency:go-offline
+RUN mvn -q -B -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 dependency:go-offline
 COPY src src
 RUN mvn -q -B -DskipTests package
 

@@ -154,14 +154,15 @@ expect "хэш-цепочка аудита цела" true "$(echo "$RESP_BODY" |
 # 9. Метрики для мониторинга
 http "$BASE/actuator/prometheus"
 expect "метрики Prometheus отдаются" 200 "$RESP_CODE"
-echo "$RESP_BODY" | grep -q "http_server_requests" || fail "в метриках нет http_server_requests"
+grep -q "http_server_requests" <<<"$RESP_BODY" || fail "в метриках нет http_server_requests"
 pass "метрики содержат http_server_requests"
 
 # 10. Интеграция с антифрод-сервисом (если включена)
 if [ -n "$ML_BASE" ]; then
   curl -fsS "$ML_BASE/ready" >/dev/null || fail "антифрод-сервис не готов"
   pass "антифрод-сервис готов"
-  $COMPOSE logs --no-color app 2>/dev/null | grep -q "ML_SCORING" || fail "в логах приложения нет ML_SCORING (скоринг не вызывался)"
+  APP_LOGS=$($COMPOSE logs --no-color app 2>/dev/null || true)
+  grep -q "ML_SCORING" <<<"$APP_LOGS" || fail "в логах приложения нет ML_SCORING (скоринг не вызывался)"
   pass "приложение получает скоринг от модели"
 fi
 

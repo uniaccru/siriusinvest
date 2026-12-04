@@ -11,10 +11,16 @@ RUN apt-get update \
 COPY patroni.yml.tpl /etc/patroni/patroni.yml.tpl
 COPY entrypoint.sh /entrypoint.sh
 COPY post_init.sh /scripts/post_init.sh
-RUN chmod +x /entrypoint.sh /scripts/post_init.sh
+# gosu из базового образа собран со старым Go (CVE-2025-68121) и больше не нужен: контейнер сразу работает от postgres
+RUN rm -f /usr/local/bin/gosu \
+ && chmod +x /entrypoint.sh /scripts/post_init.sh \
+ && mkdir -p /var/lib/postgresql/data \
+ && chown -R postgres:postgres /etc/patroni /var/lib/postgresql/data \
+ && chmod 700 /var/lib/postgresql/data
 
 ENV PATRONICTL_CONFIG_FILE=/etc/patroni/patroni.yml
 EXPOSE 5432 8008
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=6 \
   CMD curl -fsS http://localhost:8008/health || exit 1
+USER postgres
 ENTRYPOINT ["/entrypoint.sh"]

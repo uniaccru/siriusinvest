@@ -4,6 +4,9 @@ services:
   backup:
     build: .
     restart: unless-stopped
+    # контейнер не root; каталог ./backups на хосте должен быть доступен на запись этому uid:gid
+    # (по умолчанию 70:70 - пользователь postgres в образе: `mkdir -p backups && chown 70:70 backups`)
+    user: "${BACKUP_UID:-70}:${BACKUP_GID:-70}"
     environment:
       BACKUP_PG_HOSTS: ${BACKUP_PG_HOSTS}
       BACKUP_PG_PORTS: ${BACKUP_PG_PORTS:-5432,5432}

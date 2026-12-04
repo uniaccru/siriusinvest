@@ -127,7 +127,14 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
       - name: mvn verify
-        run: mvn -B -ntp verify
+        # Maven Central иногда отвечает 429 раннерам GitHub: повторяем с паузой
+        run: |
+          for attempt in 1 2 3 4; do
+            mvn -B -ntp -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 verify && exit 0
+            echo "Попытка $attempt не удалась, ждём перед повтором"
+            sleep $((attempt * 30))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
