@@ -28,7 +28,7 @@ public record AppProperties(
             double mlChallengeScore,
             double mlDenyScore) {}
 
-    public record Antifraud(String mode, String url, Duration timeout) {}
+    public record Antifraud(String mode, String url, Duration timeout, boolean observeOnly) {}
 
     public record RateLimit(int capacity, int refillPerSecond, int loginCapacity, int loginRefillPerMinute) {}
 

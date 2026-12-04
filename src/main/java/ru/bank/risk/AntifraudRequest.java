@@ -1,11 +1,11 @@
 package ru.bank.risk;
 
 import java.math.BigDecimal;
-import java.util.UUID;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
-/**
- * Контракт запроса к антифрод-модели (v1). Только признаки, без ПДн: ни ФИО, ни номеров счетов.
- * Состав полей согласуется с ML-командой; при изменении повышаем версию контракта в URL.
- */
-public record AntifraudRequest(UUID transferId, BigDecimal amount, String currency,
-                               int hourOfDayUtc, long outgoingCountInWindow, boolean newPayee) {}
+/** Request contract for the four-feature recipient model (v2). */
+public record AntifraudRequest(
+        @JsonProperty("amount_numeric") BigDecimal amountNumeric,
+        int hour,
+        @JsonProperty("day_of_week") int dayOfWeek,
+        @JsonProperty("has_previous_success") int hasPreviousSuccess) {}

@@ -3,11 +3,19 @@ target/
 *.iml
 .idea/
 
-# Synthetic data, local credentials, and generator output
+# Secrets and local credentials
+**/.env
 **/.env.*
 **/*credentials*.tsv
-**/.venv
-**/.python
-**/__pycache__
+
+# Python environment
+**/.venv/
+**/.python/
+**/__pycache__/
+
+# Generated data and artifacts
 data/online/
 antifraud/data/
+antifraud/models/
+*.dump
+**/*.dump

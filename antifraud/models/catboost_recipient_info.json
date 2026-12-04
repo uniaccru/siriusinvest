@@ -1,0 +1,42 @@
+{
+    "model_file": "catboost_recipient.cbm",
+    "model_type": "CatBoostClassifier",
+    "catboost_version": "1.2.10",
+    "threshold": 0.01,
+    "timezone": "UTC",
+    "features": [
+        {
+            "name": "amount_numeric",
+            "description": "Сумма текущего перевода в рублях"
+        },
+        {
+            "name": "hour",
+            "description": "Час создания перевода по UTC, от 0 до 23"
+        },
+        {
+            "name": "day_of_week",
+            "description": "День недели по UTC: понедельник 0, воскресенье 6"
+        },
+        {
+            "name": "has_previous_success",
+            "description": "1, если до создания текущего перевода был завершён успешный перевод с того же счёта тому же получателю; иначе 0"
+        }
+    ],
+    "test_results": {
+        "period_utc": "2026-11-15 — 2026-11-29",
+        "total": 82440,
+        "fraud_total": 801,
+        "roc_auc": 0.688,
+        "average_precision": 0.0212,
+        "threshold": 0.01,
+        "fraud_found": 507,
+        "fraud_missed": 294,
+        "false_positives": 25199
+    },
+    "limitations": [
+        "Модель обучена на синтетических данных.",
+        "История переводов может быть неполной.",
+        "Признак получателя требует истории успешных переводов до текущей операции.",
+        "Порог выбран для учебной демонстрации."
+    ]
+}

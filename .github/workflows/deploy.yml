@@ -1,0 +1,76 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия релиза без префикса v (например, 0.1.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  verify-images:
+    name: Verify signed images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sigstore/cosign-installer@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Проверка подписи (разворачиваются только образы из release.yml этого репозитория)
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          repo=${GITHUB_REPOSITORY,,}
+          for img in app antifraud; do
+            cosign verify "ghcr.io/${repo}/${img}:${VERSION}" \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/tags/v.*" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+          done
+
+  rollout:
+    name: Rollout ${{ matrix.dc }}
+    needs: verify-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      max-parallel: 1          # сначала резервный ЦОД2, затем основной ЦОД1
+      fail-fast: true
+      matrix:
+        dc: [dc2, dc1]
+    # у окружений dc1 и dc2 включи "Required reviewers": каждое обновление подтверждает человек
+    environment: ${{ matrix.dc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: SSH-ключ и известные хосты
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Скользящее обновление
+        env:
+          DC: ${{ matrix.dc }}
+          VERSION: ${{ inputs.version }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          repo=${GITHUB_REPOSITORY,,}
+          ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            bash -s -- "$DC" "$VERSION" "ghcr.io/${repo}/app" "$DEPLOY_PATH" < ci/deploy-remote.sh

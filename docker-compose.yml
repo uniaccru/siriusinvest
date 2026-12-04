@@ -24,7 +24,7 @@ services:
         condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
-      DB_HOST: db
+      DB_HOSTS: db:5432
       DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
       DB_APP_PASSWORD: ${DB_APP_PASSWORD}
       APP_SECURITY_JWT_SECRET: ${APP_SECURITY_JWT_SECRET}

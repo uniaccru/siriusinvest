@@ -1,0 +1,88 @@
+groups:
+  - name: bank-availability
+    rules:
+      - alert: AppInstanceDown
+        expr: up{job="bank-app"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "Экземпляр приложения {{ $labels.instance }} недоступен"
+
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "Postgres {{ $labels.instance }} недоступен"
+
+      - alert: NoPrimary
+        expr: (sum(patroni_primary{job="patroni"}) or vector(0)) == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "В кластере нет primary (идёт failover или кластер лежит)"
+
+      - alert: SplitBrainSuspected
+        expr: sum(patroni_primary{job="patroni"}) > 1
+        for: 10s
+        labels: {severity: critical}
+        annotations:
+          summary: "Больше одного primary: подозрение на split-brain. Немедленно изолировать старый узел"
+
+      - alert: NoSyncStandby
+        expr: (sum(patroni_sync_standby{job="patroni"}) or vector(0)) == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Нет синхронной реплики: при strict-режиме запись остановлена"
+
+      - alert: ReplicationLagHigh
+        expr: pg_replication_lag_seconds > 5
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Лаг репликации {{ $value }} c на {{ $labels.instance }}"
+
+      - alert: EtcdNoLeader
+        expr: etcd_server_has_leader == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "etcd {{ $labels.instance }} не видит лидера (риск потери кворума)"
+
+  - name: bank-security-and-load
+    rules:
+      - alert: HighServerErrorRate
+        expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[1m])) > 1
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Рост ошибок 5xx: {{ $value }} в секунду"
+
+      - alert: AuthFailuresSpike
+        expr: sum(rate(http_server_requests_seconds_count{status="401"}[1m])) > 5
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Всплеск 401: возможен подбор паролей или токенов"
+
+      - alert: RateLimitTriggered
+        expr: sum(rate(http_server_requests_seconds_count{status="429"}[1m])) > 5
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Срабатывает ограничение частоты запросов (429)"
+
+      - alert: TransferLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri="/api/transfers"}[1m]))) > 0.5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "p95 создания перевода выше 500 мс"
+
+      - alert: AntifraudCircuitOpen
+        expr: resilience4j_circuitbreaker_state{name="antifraud",state="open"} == 1
+        for: 10s
+        labels: {severity: warning}
+        annotations:
+          summary: "Антифрод-модель недоступна, работает fallback на правила"

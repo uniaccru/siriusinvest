@@ -1,0 +1,25 @@
+services:
+  app:
+    environment:
+      APP_ANTIFRAUD_MODE: http
+      APP_ANTIFRAUD_URL: http://antifraud-api-v2:8001
+      APP_ANTIFRAUD_OBSERVE_ONLY: "true"
+      APP_RISK_ML_CHALLENGE_SCORE: "0.01"
+      APP_ANTIFRAUD_TIMEOUT: ${APP_ANTIFRAUD_TIMEOUT:-100ms}
+
+  antifraud-api-v2:
+    build:
+      context: .
+      dockerfile: antifraud/Dockerfile
+    ports:
+      - "127.0.0.1:8001:8001"
+    volumes:
+      - ./antifraud/models:/app/models:ro
+    environment:
+      MODEL_PATH: /app/models/catboost_recipient.cbm
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s

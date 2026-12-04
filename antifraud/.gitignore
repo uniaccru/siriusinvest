@@ -1,20 +1,30 @@
+# Python environment
 .venv/
+.python/
 __pycache__/
 .pytest_cache/
 *.py[cod]
+
+# Secrets
 .env
 .env.*
 *.pem
 *.key
 credentials*.tsv
+
+# Generated datasets and artifacts
 data/
 datasets/
 artifacts/
-models/
 *.parquet
 *.csv
 *.pkl
 *.joblib
 *.cbm
 
-.python/
+# Models
+models/*
+
+# Approved recipient model
+!models/catboost_recipient.cbm
+!models/catboost_recipient_info.json
