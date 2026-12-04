@@ -1,0 +1,123 @@
+openapi: 3.0.3
+info:
+  title: bank-transfer API
+  version: 0.1.0
+  description: Спецификация для DAST (OWASP ZAP). Описывает публичный контракт сервиса переводов.
+servers:
+  - url: http://localhost:8080
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: {type: string, maxLength: 64, example: alice}
+        password: {type: string, maxLength: 128, example: Passw0rd!}
+    CreateTransferRequest:
+      type: object
+      required: [fromAccount, toAccount, amount]
+      properties:
+        fromAccount: {type: string, pattern: '^\d{20}$', example: "40817810000000000001"}
+        toAccount: {type: string, pattern: '^\d{20}$', example: "40817810000000000003"}
+        amount: {type: number, minimum: 0.01, example: 10.00}
+        currency: {type: string, pattern: '^[A-Z]{3}$', example: RUB}
+    ConfirmTransferRequest:
+      type: object
+      required: [otp]
+      properties:
+        otp: {type: string, pattern: '^\d{6}$', example: "123456"}
+  parameters:
+    accountNumber:
+      name: number
+      in: path
+      required: true
+      schema: {type: string, example: "40817810000000000001"}
+    transferId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid, example: 3fa85f64-5717-4562-b3fc-2c963f66afa6}
+paths:
+  /api/auth/login:
+    post:
+      summary: Вход, выдача JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+      responses:
+        "200": {description: OK}
+        "401": {description: Неверные учётные данные}
+  /api/accounts:
+    get:
+      summary: Мои счета
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: OK}
+  /api/accounts/{number}:
+    get:
+      summary: Счёт
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: '#/components/parameters/accountNumber'}]
+      responses:
+        "200": {description: OK}
+        "404": {description: Не найден}
+  /api/accounts/{number}/statement:
+    get:
+      summary: Выписка
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: '#/components/parameters/accountNumber'
+        - {name: page, in: query, schema: {type: integer, example: 0}}
+        - {name: size, in: query, schema: {type: integer, example: 50}}
+      responses:
+        "200": {description: OK}
+  /api/transfers:
+    post:
+      summary: Создать перевод
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, example: 0123456789abcdef0123456789abcdef}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateTransferRequest'}
+      responses:
+        "201": {description: Создан}
+        "200": {description: Идемпотентный повтор}
+        "401": {description: Нет токена или подписи}
+  /api/transfers/{id}:
+    get:
+      summary: Статус перевода
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: '#/components/parameters/transferId'}]
+      responses:
+        "200": {description: OK}
+        "404": {description: Не найден}
+  /api/transfers/{id}/confirm:
+    post:
+      summary: Подтвердить перевод по OTP
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: '#/components/parameters/transferId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConfirmTransferRequest'}
+      responses:
+        "200": {description: OK}
+        "422": {description: Неверный код}
+  /api/admin/audit/verify:
+    get:
+      summary: Проверка хэш-цепочки журнала аудита (только ADMIN)
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: OK}
+        "403": {description: Недостаточно прав}

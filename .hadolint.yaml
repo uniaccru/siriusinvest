@@ -1,0 +1,11 @@
+failure-threshold: warning
+ignored:
+  - DL3008   # pin versions in apt-get install: базовые образы обновляются Dependabot
+  - DL3013   # pin versions in pip install (patroni): версия закрепляется отдельной задачей
+  - DL3018   # pin versions in apk add: образ обновляется Dependabot
+  - DL3025   # shell-форма в HEALTHCHECK CMD (curl ... || exit 1)
+  - DL3066   # нечисловой пользователь в USER: пользователь создаётся в образе
+trustedRegistries:
+  - docker.io
+  - quay.io
+  - ghcr.io

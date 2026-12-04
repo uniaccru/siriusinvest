@@ -7,7 +7,7 @@ x-app: &app
   build:
     context: ../..
     dockerfile: Dockerfile
-  image: bank-transfer:local
+  image: ${APP_IMAGE:-bank-transfer:local}   # при деплое подставляется подписанный образ из GHCR
   restart: unless-stopped
   labels:
     autoheal: "true"   # autoheal перезапустит контейнер, если healthcheck стал unhealthy (зависшее приложение)

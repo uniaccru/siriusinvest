@@ -1,0 +1,78 @@
+name: DAST
+
+on:
+  schedule:
+    - cron: "0 2 * * *" 
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  zap-api-scan:
+    name: OWASP ZAP API scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Эфемерное окружение со случайными секретами
+        run: scripts/ci-env.sh
+
+      - name: Запуск стека (лимиты запросов сняты на время сканирования)
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml up -d --build --wait --wait-timeout 300
+
+      - name: Ожидание готовности и получение токена
+        run: |
+          for _ in $(seq 1 90); do
+            curl -fsS http://localhost:8080/actuator/health/readiness >/dev/null 2>&1 && break
+            sleep 2
+          done
+          TOKEN=$(curl -fsS -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+            -d '{"username":"alice","password":"Passw0rd!"}' | jq -r .accessToken)
+          echo "::add-mask::$TOKEN"
+          mkdir -p zap-out
+          # токен передаётся ZAP через файл свойств, чтобы не экранировать пробел в значении заголовка
+          {
+            echo "replacer.full_list(0).description=auth"
+            echo "replacer.full_list(0).enabled=true"
+            echo "replacer.full_list(0).matchtype=REQ_HEADER"
+            echo "replacer.full_list(0).matchstr=Authorization"
+            echo "replacer.full_list(0).regex=false"
+            echo "replacer.full_list(0).replacement=Bearer $TOKEN"
+          } > zap-out/zap.properties
+          chmod -R a+rwX zap-out
+
+      - name: ZAP API scan (спецификация ci/zap/openapi.yaml)
+        run: |
+          docker run --rm --network host \
+            -v "$PWD/zap-out:/zap/wrk:rw" -v "$PWD/ci/zap:/zap/spec:ro" \
+            ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py \
+              -t /zap/spec/openapi.yaml -f openapi -c /zap/spec/rules.tsv \
+              -r zap-report.html -J zap-report.json -I -T 30 \
+              -z "-configfile /zap/wrk/zap.properties"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: zap-report
+          path: |
+            zap-out/zap-report.html
+            zap-out/zap-report.json
+          if-no-files-found: ignore
+
+      - name: Логи при сбое
+        if: failure()
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml logs --no-color --tail=300
+
+      - name: Остановка
+        if: always()
+        run: docker compose -f docker-compose.yml -f ci/docker-compose.ci.yml down -v

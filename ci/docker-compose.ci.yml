@@ -1,0 +1,6 @@
+# Дополнение к docker-compose.yml только для CI и DAST: снимаем лимиты запросов, чтобы сканер не получал 429.
+services:
+  app:
+    environment:
+      RATE_LIMIT_CAPACITY: "100000"
+      RATE_LIMIT_REFILL: "100000"

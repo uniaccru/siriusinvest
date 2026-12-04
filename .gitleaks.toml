@@ -1,0 +1,20 @@
+title = "bank-transfer gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Заведомо тестовые значения из примеров и документации (не боевые секреты)"
+paths = [
+  '''\.env\..*example$''',
+  '''\.env\.example$''',
+  '''README\.md$''',
+  '''infra/README\.md$''',
+  '''scripts/.*\.sh$''',
+  '''ci/.*''',
+]
+regexes = [
+  '''dev-only-[a-z0-9-]+''',
+  '''[a-z]+-dev-hmac-secret''',
+  '''(Passw0rd!|Admin123!)''',
+]
