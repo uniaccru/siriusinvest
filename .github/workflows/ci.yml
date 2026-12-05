@@ -235,12 +235,31 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Дата для ключа кэша Trivy
+        id: trivy-date
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Кэш баз Trivy
+        id: trivy-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
+          restore-keys: trivy-db-
       - name: Trivy (зависимости pom.xml и requirements, конфигурации Dockerfile)
         run: |
-          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v "$PWD:/src" "$TRIVY_IMAGE" fs \
+          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v "$HOME/.cache/trivy:/root/.cache/trivy" -v "$PWD:/src" "$TRIVY_IMAGE" fs \
             --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed \
             --ignorefile /src/.trivyignore --skip-dirs /src/infra/monitoring \
             --format table --exit-code 1 /src
+      - name: Права на кэш Trivy (файлы созданы root из контейнера)
+        if: ${{ always() && steps.trivy-cache.outputs.cache-hit != 'true' }}
+        run: sudo chown -R "$USER" ~/.cache/trivy || true
+      - name: Сохранить кэш баз Trivy
+        if: ${{ always() && steps.trivy-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
 
   dependency-review:
     name: Dependency review (PR)
@@ -261,6 +280,7 @@ jobs:
 
   containers:
     name: Image build and scan (${{ matrix.name }})
+    needs: [secrets-scan, lint, infra-validate, build-test-java, test-python]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -285,27 +305,47 @@ jobs:
           tags: local/${{ matrix.name }}:ci
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+      - name: Дата для ключа кэша Trivy
+        id: trivy-date
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Кэш баз Trivy
+        id: trivy-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
+          restore-keys: trivy-db-
       - name: "Trivy: отчёт (HIGH и CRITICAL, без блокировки)"
         run: |
-          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v /var/run/docker.sock:/var/run/docker.sock \
+          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v "$HOME/.cache/trivy:/root/.cache/trivy" -v /var/run/docker.sock:/var/run/docker.sock \
             "$TRIVY_IMAGE" image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 local/${{ matrix.name }}:ci
       - name: "Trivy: блокировка по CRITICAL с доступным исправлением"
         run: |
-          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v /var/run/docker.sock:/var/run/docker.sock \
+          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v "$HOME/.cache/trivy:/root/.cache/trivy" -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$PWD/.trivyignore:/.trivyignore:ro" "$TRIVY_IMAGE" image --ignorefile /.trivyignore \
             --severity CRITICAL --ignore-unfixed --exit-code 1 local/${{ matrix.name }}:ci
       - name: SBOM (CycloneDX)
         run: |
           mkdir -p sbom
-          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v /var/run/docker.sock:/var/run/docker.sock \
+          docker run --rm -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY -v "$HOME/.cache/trivy:/root/.cache/trivy" -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$PWD/sbom:/out" "$TRIVY_IMAGE" image --format cyclonedx --output /out/${{ matrix.name }}.cdx.json local/${{ matrix.name }}:ci
       - uses: actions/upload-artifact@v4
         with:
           name: sbom-${{ matrix.name }}
           path: sbom/${{ matrix.name }}.cdx.json
+      - name: Права на кэш Trivy (файлы созданы root из контейнера)
+        if: ${{ always() && steps.trivy-cache.outputs.cache-hit != 'true' }}
+        run: sudo chown -R "$USER" ~/.cache/trivy || true
+      - name: Сохранить кэш баз Trivy
+        if: ${{ always() && steps.trivy-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ steps.trivy-date.outputs.date }}
 
   integration:
     name: Integration smoke (${{ matrix.variant }})
+    needs: [secrets-scan, lint, infra-validate, build-test-java, test-python]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
