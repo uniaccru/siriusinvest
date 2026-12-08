@@ -23,6 +23,10 @@
     <!-- Boot 3.5.x больше не получает OSS-обновлений: уязвимые транзитивные библиотеки поднимаем вручную -->
     <tomcat.version>10.1.62</tomcat.version>
     <postgresql.version>42.7.12</postgresql.version>
+    <jacoco.version>0.8.13</jacoco.version>
+    <jqwik.version>1.9.3</jqwik.version>
+    <testcontainers.version>1.21.4</testcontainers.version>
+    <jacoco.haltOnFailure>false</jacoco.haltOnFailure>
   </properties>
 
   <dependencies>
@@ -45,6 +49,10 @@
 
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.awaitility</groupId><artifactId>awaitility</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>net.jqwik</groupId><artifactId>jqwik</artifactId><version>${jqwik.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
   </dependencies>
 
   <build>
@@ -58,6 +66,72 @@
             <exclude><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId></exclude>
           </excludes>
         </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+      </plugin>
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals><goal>prepare-agent</goal></goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals><goal>report</goal></goals>
+          </execution>
+          <execution>
+            <id>check</id>
+            <phase>verify</phase>
+            <goals><goal>check</goal></goals>
+            <configuration>
+              <haltOnFailure>${jacoco.haltOnFailure}</haltOnFailure>
+              <rules>
+                <rule>
+                  <element>CLASS</element>
+                  <includes>
+                    <include>ru.bank.security.HmacSignatureFilter</include>
+                    <include>ru.bank.security.RateLimitFilter</include>
+                    <include>ru.bank.security.TokenBucket</include>
+                    <include>ru.bank.security.JwtService</include>
+                    <include>ru.bank.common.Crypto</include>
+                    <include>ru.bank.common.EncryptedStringConverter</include>
+                    <include>ru.bank.common.Masks</include>
+                    <include>ru.bank.audit.AuditHasher</include>
+                    <include>ru.bank.audit.AuditVerifier</include>
+                    <include>ru.bank.transfer.OtpService</include>
+                    <include>ru.bank.risk.AmountRule</include>
+                    <include>ru.bank.risk.NewPayeeRule</include>
+                    <include>ru.bank.risk.VelocityRule</include>
+                    <include>ru.bank.risk.RiskEngine</include>
+                    <include>ru.bank.ledger.LedgerService</include>
+                    <include>ru.bank.transfer.Transfer</include>
+                    <include>ru.bank.transfer.TransferRegistry</include>
+                    <include>ru.bank.transfer.TransferExecutor</include>
+                    <include>ru.bank.transfer.TransferOrchestrator</include>
+                  </includes>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.60</minimum>
+                    </limit>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.70</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

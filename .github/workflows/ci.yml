@@ -113,8 +113,8 @@ jobs:
           DB_ALLOWED_CIDR=10.0.0.0/16 \
           envsubst '${PATRONI_SCOPE} ${PATRONI_NAME} ${HOST_IP} ${PG_PORT} ${PATRONI_API_PORT} ${ETCD_HOSTS} ${POSTGRES_PASSWORD} ${REPLICATION_PASSWORD} ${PATRONI_API_PASSWORD} ${DB_ALLOWED_CIDR}' \
             < infra/patroni/patroni.yml.tpl | python3 -c "import sys, yaml; yaml.safe_load(sys.stdin)"
-  build-test-java:
-    name: Build and unit tests (Java)
+  build-java:
+    name: Build (Java)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -126,22 +126,97 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
           cache: maven
-      - name: mvn verify
-        # Maven Central иногда отвечает 429 раннерам GitHub: повторяем с паузой
+      - name: Resolve Maven dependencies
         run: |
           for attempt in 1 2 3 4; do
-            mvn -B -ntp -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 verify && exit 0
-            echo "Попытка $attempt не удалась, ждём перед повтором"
+            mvn -B -ntp -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 dependency:go-offline && exit 0
+            echo "Attempt $attempt failed, retrying"
             sleep $((attempt * 30))
           done
           exit 1
+      - name: Compile and package
+        run: mvn -B -ntp -DskipTests package
+  unit-tests-java:
+    name: Unit tests (Java)
+    needs: [build-java]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - name: Unit tests and coverage
+        run: mvn -B -ntp -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 verify -DskipITs
+      - name: Coverage summary
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+          if [ -f "$csv" ]; then
+            {
+              echo "### Java coverage by package"
+              echo
+              echo "| Package | Lines | Branches |"
+              echo "|---|---|---|"
+              awk -F, 'NR > 1 {
+                lm[$2] += $8; lc[$2] += $9; bm[$2] += $6; bc[$2] += $7
+              }
+              END {
+                for (p in lc) {
+                  lines = (lm[p] + lc[p]) ? sprintf("%.0f%%", 100 * lc[p] / (lm[p] + lc[p])) : "n/a"
+                  branches = (bm[p] + bc[p]) ? sprintf("%.0f%%", 100 * bc[p] / (bm[p] + bc[p])) : "n/a"
+                  print "| " p " | " lines " | " branches " |"
+                }
+              }' "$csv" | sort
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: surefire-reports
           path: target/surefire-reports
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jacoco-report
+          path: target/site/jacoco
+          if-no-files-found: ignore
 
+  integration-tests-java:
+    name: Integration tests (Java, PostgreSQL)
+    needs: [secrets-scan, lint, infra-validate, test-python, unit-tests-java]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+      - name: Resolve Maven dependencies
+        run: |
+          for attempt in 1 2 3 4; do
+            mvn -B -ntp -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 dependency:go-offline && exit 0
+            echo "Attempt $attempt failed, retrying"
+            sleep $((attempt * 30))
+          done
+          exit 1
+      - name: Integration tests
+        run: mvn -B -ntp -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=10000 test-compile failsafe:integration-test failsafe:verify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failsafe-reports
+          path: target/failsafe-reports
+          if-no-files-found: ignore
   test-python:
     name: Unit tests (antifraud)
     runs-on: ubuntu-latest
@@ -280,7 +355,8 @@ jobs:
 
   containers:
     name: Image build and scan (${{ matrix.name }})
-    needs: [secrets-scan, lint, infra-validate, build-test-java, test-python]
+    # стадия 2: дорогие проверки запускаются, только если прошли быстрые
+    needs: [secrets-scan, lint, infra-validate, test-python, unit-tests-java]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -345,7 +421,8 @@ jobs:
 
   integration:
     name: Integration smoke (${{ matrix.variant }})
-    needs: [secrets-scan, lint, infra-validate, build-test-java, test-python]
+    # стадия 2: поднимать весь стек имеет смысл, только если прошли быстрые проверки
+    needs: [secrets-scan, lint, infra-validate, test-python, unit-tests-java]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -381,7 +458,9 @@ jobs:
       - secrets-scan
       - lint
       - infra-validate
-      - build-test-java
+      - build-java
+      - unit-tests-java
+      - integration-tests-java
       - test-python
       - sast-semgrep
       - sast-bandit
