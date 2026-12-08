@@ -1,0 +1,13 @@
+**
+!Dockerfile.generator
+!antifraud/
+antifraud/**
+!antifraud/requirements-online.txt
+!antifraud/online/
+antifraud/online/**
+!antifraud/online/*.py
+!antifraud/generators/
+antifraud/generators/**
+!antifraud/generators/fraud_generator.py
+!antifraud/generators/normal_generator.py
+!antifraud/generators/profiles.py
