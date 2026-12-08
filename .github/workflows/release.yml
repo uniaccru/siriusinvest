@@ -65,7 +65,7 @@ jobs:
             type=semver,pattern={{version}}
             type=sha
       - name: Сборка без публикации (для проверки)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
@@ -90,7 +90,7 @@ jobs:
           path: sbom/${{ matrix.name }}.cdx.json
       - name: Публикация (слои берутся из кэша сборки)
         id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
