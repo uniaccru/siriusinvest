@@ -36,7 +36,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write        # keyless-подпись образов (cosign, OIDC)
+      id-token: write
     strategy:
       fail-fast: true
       matrix:

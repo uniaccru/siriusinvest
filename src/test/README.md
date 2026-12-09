@@ -1,5 +1,8 @@
 # Тесты
 
+Класс `*Test` - юнит-тест (без Docker), класс `*IT` - интеграционный (PostgreSQL в Testcontainers).
+
+## Что покрыто
 
 | Пакет | На что проверяем |
 |---|---|
@@ -12,3 +15,26 @@
 | `integration` | Миграции Liquibase, права ролей БД (`bank_app`, `bank_report`, владелец и append-only триггеры), параллельные переводы: нет овердрафта, нет дублей по ключу идемпотентности, нет взаимоблокировок |
 
 Общие билдеры и фикстуры лежат в `ru.bank.support`.
+
+## Запуск
+
+```bash
+mvn test                                  # юнит-тесты
+mvn test -Dtest=HmacSignatureFilterTest   # один класс
+mvn test-compile failsafe:integration-test failsafe:verify    # интеграционные (нужен Docker)
+mvn verify                                # всё вместе + отчёт покрытия
+mvn verify -DskipITs                      # без интеграционных
+```
+
+Отчёты: `target/surefire-reports`, `target/failsafe-reports`, покрытие `target/site/jacoco/index.html`.
+Порог покрытия по ключевым классам пока только предупреждает; включить блокировку: `-Djacoco.haltOnFailure=true`.
+
+## Порядок в CI
+
+`ci.yml` идёт стадиями:
+
+1. Быстрые проверки параллельно: секреты, конфигурация, `Java · build`, SAST, SCA.
+2. Юнит-тесты: `Java · unit tests` (после сборки) и `Python · unit tests` (после проверки конфигурации).
+3. Тяжёлые проверки параллельно, только после юнит-тестов: `Java · integration tests (PostgreSQL)`, сборка и скан образов, E2E smoke на docker compose.
+
+Итоговая обязательная проверка - `CI passed`. CodeQL и dependency review вынесены в `security.yml` (PR и push в `main`, по понедельникам и вручную).

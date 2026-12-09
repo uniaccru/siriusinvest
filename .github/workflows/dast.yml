@@ -40,7 +40,6 @@ jobs:
             -d '{"username":"alice","password":"Passw0rd!"}' | jq -r .accessToken)
           echo "::add-mask::$TOKEN"
           mkdir -p zap-out
-          # токен передаётся ZAP через файл свойств, чтобы не экранировать пробел в значении заголовка
           {
             echo "replacer.full_list(0).description=auth"
             echo "replacer.full_list(0).enabled=true"

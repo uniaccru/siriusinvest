@@ -44,11 +44,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
-      max-parallel: 1          # сначала резервный ЦОД2, затем основной ЦОД1
+      max-parallel: 1
       fail-fast: true
       matrix:
         dc: [dc2, dc1]
-    # у окружений dc1 и dc2 включи "Required reviewers": каждое обновление подтверждает человек
     environment: ${{ matrix.dc }}
     steps:
       - uses: actions/checkout@v4
