@@ -2,9 +2,20 @@ target/
 .env
 *.iml
 .idea/
+
+# Secrets and local credentials
+**/.env
+**/.env.*
+**/*credentials*.tsv
+
+# Python environment
 **/.venv/
+**/.python/
 **/__pycache__/
+
+# Generated data and artifacts
+data/online/
+antifraud/data/
 antifraud/models/
 *.dump
 **/*.dump
-**/.env

@@ -1,0 +1,60 @@
+name: siriusinvest-online-generator
+x-online-image: &online-image
+  image: siriusinvest-online-generator:local
+  build:
+    context: .
+    dockerfile: Dockerfile.generator
+  user: "${ONLINE_UID:-1000}:${ONLINE_GID:-1000}"
+  init: true
+  networks: [simulation]
+
+x-credentials: &credentials
+  type: bind
+  source: ${ONLINE_CREDENTIALS_FILE:?provide the mock credentials TSV}
+  target: /run/simulation/credentials.tsv
+  read_only: true
+  bind:
+    create_host_path: false
+
+services:
+  mock:
+    <<: *online-image
+    command: ["online.mock_api", "--host", "0.0.0.0", "--port", "8081"]
+    environment:
+      ONLINE_DOCKER_MOCK: "1"
+      ONLINE_CREDENTIALS: /run/simulation/credentials.tsv
+      MOCK_DELAY_MS: "${MOCK_DELAY_MS:-20}"
+    volumes:
+      - *credentials
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8081/actuator/health', timeout=1).close()"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+  generator:
+    <<: *online-image
+    command: ["online.main", "--duration", "${ONLINE_DURATION:-10}", "--workers", "${ONLINE_WORKERS:-20}", "--clients", "${ONLINE_CLIENTS:-5}"]
+    stop_grace_period: 35s
+    depends_on:
+      mock:
+        condition: service_healthy
+    environment:
+      ONLINE_DOCKER_MOCK: "1"
+      ONLINE_MODE: mock
+      ONLINE_BASE_URL: http://mock:8081
+      ONLINE_RPS: "${ONLINE_RPS:-1}"
+      ONLINE_CREDENTIALS: /run/simulation/credentials.tsv
+      ONLINE_OUTPUT_DIR: /results
+      ONLINE_METRICS_PORT: "${ONLINE_METRICS_PORT:-0}"
+      ONLINE_METRICS_HOST: "0.0.0.0"
+    volumes:
+      - *credentials
+      - type: bind
+        source: ${ONLINE_RESULTS_DIR:?provide a writable results directory}
+        target: /results
+        bind:
+          create_host_path: false
+
+networks:
+  simulation:
+    internal: true

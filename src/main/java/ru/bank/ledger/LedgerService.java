@@ -33,6 +33,15 @@ public class LedgerService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void post(UUID transferId, UUID fromId, UUID toId, BigDecimal amount, String currency) {
+        postInternal(transferId, fromId, toId, amount, currency, Instant.now(clock), LocalDate.now(clock));
+    }
+
+    void postAt(UUID transferId, UUID fromId, UUID toId, BigDecimal amount, String currency, Instant now) {
+        postInternal(transferId, fromId, toId, amount, currency, now, LocalDate.ofInstant(now, ZoneOffset.UTC));
+    }
+
+    private void postInternal(UUID transferId, UUID fromId, UUID toId, BigDecimal amount, String currency,
+                              Instant now, LocalDate day) {
         // 1. Блокировка обоих счетов в детерминированном порядке (ORDER BY id)
         Map<UUID, Account> locked = accounts.lockForUpdate(List.of(fromId, toId)).stream()
                 .collect(Collectors.toMap(Account::getId, Function.identity()));
@@ -49,12 +58,11 @@ public class LedgerService {
         if (!from.getCurrency().equals(currency) || !to.getCurrency().equals(currency)) {
             throw new BusinessRuleException("CURRENCY_MISMATCH", "Currency mismatch");
         }
-        Instant now = Instant.now(clock);
         if (!from.allowsNegativeBalance()) {
             if (amount.compareTo(from.getPerTransferLimit()) > 0) {
                 throw new BusinessRuleException("PER_TRANSFER_LIMIT_EXCEEDED", "Per-transfer limit exceeded");
             }
-            Instant startOfDay = LocalDate.now(clock).atStartOfDay(ZoneOffset.UTC).toInstant();
+            Instant startOfDay = day.atStartOfDay(ZoneOffset.UTC).toInstant();
             BigDecimal spentToday = entries.sumSince(from.getId(), Direction.DEBIT, startOfDay);
             if (spentToday.add(amount).compareTo(from.getDailyLimit()) > 0) {
                 throw new BusinessRuleException("DAILY_LIMIT_EXCEEDED", "Daily limit exceeded");
